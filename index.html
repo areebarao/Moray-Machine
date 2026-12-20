@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDA Arithmetic Expression Validator</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: #1e1e2e;
+      color: #cdd6f4;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 32px 16px;
+    }
+    .container {
+      width: 100%;
+      max-width: 780px;
+    }
+    h1 {
+      text-align: center;
+      font-size: 1.6rem;
+      margin-bottom: 6px;
+    }
+    .subtitle {
+      text-align: center;
+      color: #a6adc8;
+      font-size: 0.95rem;
+      margin-bottom: 20px;
+    }
+    .input-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    input[type="text"] {
+      flex: 1;
+      padding: 12px 14px;
+      font-family: Consolas, monospace;
+      font-size: 1.1rem;
+      background: #313244;
+      color: #cdd6f4;
+      border: 2px solid #45475a;
+      border-radius: 8px;
+      outline: none;
+    }
+    input[type="text"]:focus {
+      border-color: #89b4fa;
+    }
+    button.primary {
+      padding: 12px 22px;
+      font-size: 1rem;
+      font-weight: 600;
+      background: #89b4fa;
+      color: #1e1e2e;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    button.primary:hover { background: #74c7ec; }
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 16px;
+      font-size: 0.85rem;
+      color: #a6adc8;
+    }
+    .presets button {
+      font-family: Consolas, monospace;
+      font-size: 0.85rem;
+      padding: 5px 10px;
+      background: #313244;
+      color: #cdd6f4;
+      border: 1px solid #45475a;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .presets button:hover { background: #45475a; }
+    .result {
+      text-align: center;
+      font-weight: 700;
+      font-size: 1.05rem;
+      padding: 12px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      background: #313244;
+    }
+    .result.accepted { background: #a6e3a1; color: #1e1e2e; }
+    .result.rejected { background: #f38ba8; color: #1e1e2e; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #181825;
+      border-radius: 8px;
+      overflow: hidden;
+      font-family: Consolas, monospace;
+      font-size: 0.92rem;
+    }
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid #313244;
+    }
+    th {
+      background: #313244;
+      font-family: "Segoe UI", sans-serif;
+      font-weight: 600;
+    }
+    tr:last-child td { border-bottom: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Pushdown Automaton (PDA) — Expression Validator</h1>
+    <p class="subtitle">Validates operands (a-z, A-Z, 0-9), operators (+, -, *, /), and parentheses ( )</p>
+
+    <div class="input-row">
+      <input type="text" id="exprInput" value="(a+b)*c" placeholder="Enter arithmetic expression..." />
+      <button class="primary" onclick="validateExpression()">Validate</button>
+    </div>
+
+    <div class="presets">
+      <span>Quick Test:</span>
+      <button onclick="setAndRun('(a+b)*c')">(a+b)*c</button>
+      <button onclick="setAndRun('((2+3)*4)-5')">((2+3)*4)-5</button>
+      <button onclick="setAndRun('a*B')">a*B</button>
+      <button onclick="setAndRun('(a+b')">(a+b</button>
+      <button onclick="setAndRun('a++b')">a++b</button>
+      <button onclick="setAndRun('a+b)')">a+b)</button>
+    </div>
+
+    <div id="resultBox" class="result">Enter an expression and click Validate</div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Step</th>
+          <th>State</th>
+          <th>Input</th>
+          <th>Action</th>
+          <th>Stack</th>
+        </tr>
+      </thead>
+      <tbody id="traceBody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const inputEl = document.getElementById("exprInput");
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") validateExpression();
+    });
+
+    function setAndRun(val) {
+      inputEl.value = val;
+      validateExpression();
+    }
+
+    function isOperand(ch) {
+      return /^[a-zA-Z0-9]$/.test(ch);
+    }
+
+    function isOperator(ch) {
+      return "+-*/".includes(ch);
+    }
+
+    function addRow(step, state, ch, action, stack) {
+      const tbody = document.getElementById("traceBody");
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${step}</td>
+        <td>${state}</td>
+        <td>${ch}</td>
+        <td>${action}</td>
+        <td>[${stack.map(s => `'${s}'`).join(", ")}]</td>
+      `;
+      tbody.appendChild(tr);
+    }
+
+    function validateExpression() {
+      const tbody = document.getElementById("traceBody");
+      const resultBox = document.getElementById("resultBox");
+      tbody.innerHTML = "";
+
+      const expr = inputEl.value.replace(/\s+/g, "");
+      if (!expr) {
+        resultBox.textContent = "REJECTED — Empty expression";
+        resultBox.className = "result rejected";
+        return;
+      }
+
+      const stack = ["Z0"];
+      let state = "q0";
+
+      for (let i = 0; i < expr.length; i++) {
+        const step = i + 1;
+        const ch = expr[i];
+        let action = "";
+
+        if (state === "q0") {
+          if (ch === "(") {
+            stack.push("(");
+            action = "PUSH '('";
+          } else if (isOperand(ch)) {
+            state = "q1";
+            action = `Read operand '${ch}' -> q1`;
+          } else {
+            addRow(step, state, ch, "ERROR: expected operand or '('", stack);
+            resultBox.textContent = "REJECTED — Invalid syntax";
+            resultBox.className = "result rejected";
+            return;
+          }
+        } else if (state === "q1") {
+          if (isOperator(ch)) {
+            state = "q0";
+            action = `Read operator '${ch}' -> q0`;
+          } else if (ch === ")") {
+            if (stack[stack.length - 1] === "(") {
+              stack.pop();
+              action = "POP '('";
+            } else {
+              addRow(step, state, ch, "ERROR: unmatched ')'", stack);
+              resultBox.textContent = "REJECTED — Unmatched ')'";
+              resultBox.className = "result rejected";
+              return;
+            }
+          } else {
+            addRow(step, state, ch, "ERROR: expected operator or ')'", stack);
+            resultBox.textContent = "REJECTED — Invalid syntax";
+            resultBox.className = "result rejected";
+            return;
+          }
+        }
+
+        addRow(step, state, ch, action, stack);
+      }
+
+      if (state === "q1" && stack.length === 1 && stack[0] === "Z0") {
+        resultBox.textContent = "ACCEPTED — Valid Arithmetic Expression";
+        resultBox.className = "result accepted";
+      } else {
+        resultBox.textContent = "REJECTED — Incomplete or unclosed '('";
+        resultBox.className = "result rejected";
+      }
+    }
+
+    // Run default on load
+    validateExpression();
+  </script>
+</body>
+</html>
